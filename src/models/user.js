@@ -31,7 +31,7 @@ const userSchema = new mongoose.Schema(
     },
     phase: {
       type: String,
-      default: 'مرحلة جامعه'
+      default: 'جوالة'
     }
   },
   {
