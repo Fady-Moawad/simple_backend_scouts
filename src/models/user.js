@@ -32,7 +32,12 @@ const userSchema = new mongoose.Schema(
     phase: {
       type: String,
       default: 'جوالة'
-    }
+    },
+    gender: {
+      type: String,
+      enum: ["male", "female"],
+    },
+
   },
   {
     timestamps: true,

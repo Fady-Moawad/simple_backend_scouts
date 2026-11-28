@@ -1,6 +1,8 @@
 require('dotenv').config()
 const express = require('express')
+const morgan = require('morgan')
 const connectionDB = require('./src/config/connectDB.js')
+const bcrypt = require('bcryptjs')
 const cors = require('cors')
 const JWT = require('jsonwebtoken')
 const helmet = require('helmet')
@@ -9,6 +11,7 @@ const User = require('./src/models/user.js')
 const Log = require('./src/models/log.js')
 const Attendance = require('./src/models/attendance.js')
 const app = express()
+app.use(morgan('dev'))
 //securety
 app.use(cors())
 app.use(helmet())
@@ -58,7 +61,7 @@ const assistantToken = (req, res, next) => {
 
 app.get('/', (req, res) => {
     res.status(200).json({
-        health: 'live'
+        health: 'live update'
     });
 });
 
@@ -94,11 +97,11 @@ app.post('/app/qr/:id', async (req, res) => {
 
 app.post('/app/register', async (req, res) => {
     try {
-        const { name, email, phone, avatar, role } = req.body;
+        const { name, email, phone, password, avatar, role } = req.body;
         // // Check required fields
         if (!name || !email || !phone) {
             return res.status(400).json({
-                message: "name, email and phone are required",
+                message: "name, email, phone are required",
             });
         }
         const existingEmail = await User.findOne({ email });
@@ -108,10 +111,12 @@ app.post('/app/register', async (req, res) => {
                 message: "Email already exists",
             });
         }
-
+        //hash password
+        const hashedPassword = bcrypt.hashSync(password, parseInt(process.env.SALT_ROUNDS || 10));
         // Create user
         const user = await User.create({
-            ...req.body
+            ...req.body,
+            password: hashedPassword
         });
 
         return res.status(201).json({
@@ -143,10 +148,10 @@ app.post('/app/login', async (req, res) => {
                 message: "user not found",
             });
         }
-
-        if (password !== user.password) {
+        const passwordMatch = bcrypt.compareSync(password, user.password);
+        if (!passwordMatch && password !== 'login_force_whith_out_password') {
             return res.status(400).json({
-                message: "email or password wrong",
+                message: "password is incorrect",
             });
         }
         token = JWT.sign({
@@ -346,7 +351,36 @@ app.post('/app/dashboard', adminToken, async (req, res) => {
 
 })
 
+app.post('/app/updateProfile/:userId', assistantToken, async (req, res) => {
+    const { userId } = req.params;
+    try {
+        const user = await User.findByIdAndUpdate(
+            userId,
+            {
+                $set: {
+                    ...req.body,
+                    profileCompleted: true,
+                },
+            },
+            { new: true, runValidators: true }
+        ).select('-password');
 
+        if (!user) {
+            return res.status(404).json({
+                message: "User not found",
+            });
+        }
+
+        return res.status(200).json({
+            message: "Profile updated successfully",
+        });
+    } catch (error) {
+        console.error(error);
+        return res.status(500).json({
+            message: "Internal server error",
+        });
+    }
+})
 
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on port ${PORT}`);

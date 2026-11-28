@@ -21,6 +21,21 @@ const attendanceSchema = new mongoose.Schema(
       type: Date,
       required: true,
     },
+   scarf: {
+      type: Boolean,
+      default: false,
+      required: true,
+    },
+    guide: {
+      type: Boolean,
+      default: false,
+      required: true,
+    },
+    uniform: {
+      type: Boolean,
+      default: false,
+      required: true,
+    },
   },
   {
     timestamps: true,
