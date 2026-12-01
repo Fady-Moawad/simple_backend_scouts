@@ -65,6 +65,7 @@ app.get('/', (req, res) => {
     });
 });
 
+
 app.post('/app/qr/:id', async (req, res) => {
     try {
         const { id } = req.params;
@@ -95,6 +96,35 @@ app.post('/app/qr/:id', async (req, res) => {
     }
 })
 
+app.get('/app/user/:id', assistantToken, async (req, res) => {
+    try {
+        const id =req.params.id
+        console.log(id);
+        
+        const user = await User.findById(req.params.id).select('-password');
+
+        if (!user) {
+            return res.status(404).json({
+                message: "User not found",
+            });
+        }
+
+        return res.status(200).json({
+            data: user,
+        });
+    } catch (error) {
+        if (error.name === "CastError") {
+            return res.status(400).json({
+                message: "Invalid user ID",
+            });
+        }
+        console.error("Get user by ID error:", error);
+        return res.status(500).json({
+            message: "Internal server error",
+        });
+    }
+})
+
 app.post('/app/register', async (req, res) => {
     try {
         const { name, email, phone, password, avatar, role } = req.body;
@@ -116,7 +146,9 @@ app.post('/app/register', async (req, res) => {
         // Create user
         const user = await User.create({
             ...req.body,
-            password: hashedPassword
+            password: hashedPassword,
+            profileCompleted:true,
+
         });
 
         return res.status(201).json({
@@ -177,6 +209,7 @@ app.post('/app/attendance/:id', assistantToken, async (req, res) => {
         const { id } = req.params; //user
         const idRes = req.idRes
         console.log(idRes);
+        console.log(11111111111111);
         if (!id) {
             return res.status(400).json({
                 message: "userId is required",
@@ -195,6 +228,21 @@ app.post('/app/attendance/:id', assistantToken, async (req, res) => {
 
         const endOfDay = new Date();
         endOfDay.setHours(23, 59, 59, 999);
+
+        const attendanceDate = req.body.date === undefined
+            ? new Date()
+            : new Date(req.body.date);
+
+        if (
+            Number.isNaN(attendanceDate.getTime()) ||
+            req.body.date === null ||
+            req.body.date === "" ||
+            attendanceDate > endOfDay
+        ) {
+            return res.status(400).json({
+                message: "Attendance date must be a valid date no later than today",
+            });
+        }
 
         const existingAttendance = await Attendance.findOne({
             userId: id,
@@ -215,7 +263,8 @@ app.post('/app/attendance/:id', assistantToken, async (req, res) => {
             userId: user._id,
             userName: user.name,
             phase: user.phase,
-            date: new Date(),
+            ...req.body,
+            date: attendanceDate,
         });
 
         const admin = await User.findById(idRes)
@@ -251,6 +300,69 @@ app.post('/app/attendance/:id', assistantToken, async (req, res) => {
 
 app.post('/app/dashboard', adminToken, async (req, res) => {
 
+  try {
+  const [
+    totalUsers,
+    jawala,
+    motakadem,
+    mobtade2,
+    ashbal
+  ] = await Promise.all([
+
+    // إجمالي الأعضاء
+    User.countDocuments({ role: "user" }),
+
+    // فريق جوالة
+    User.countDocuments({
+      role: "user",
+      phase: "جوالة"
+    }),
+
+    // فريق متقدم ورائدات
+    User.countDocuments({
+      role: "user",
+      phase: {
+        $in: ["متقدم", "رائدات"]
+      }
+    }),
+
+    // فريق مبتدئ ومرشدات
+    User.countDocuments({
+      role: "user",
+      phase: {
+        $in: ["مبتدئ", "مرشدات"]
+      }
+    }),
+
+    // فريق أشبال وزهرات
+    User.countDocuments({
+      role: "user",
+      phase: {
+        $in: ["أشبال", "زهرات"]
+      }
+    })
+
+  ]);
+
+  return res.status(200).json({
+    data: {
+      totalUsers,
+      jawala,
+      motakadem,
+      mobtade2,
+      ashbal
+    }
+  });
+
+} catch (error) {
+  return res.status(500).json({
+    message: error.message || "Internal server error"
+  });
+}
+
+})
+
+app.post('/app/dbAttendance', adminToken, async (req, res) => {
     try {
         const startOfDay = new Date();
         startOfDay.setHours(0, 0, 0, 0);
@@ -258,92 +370,27 @@ app.post('/app/dashboard', adminToken, async (req, res) => {
         const endOfDay = new Date();
         endOfDay.setHours(23, 59, 59, 999);
 
-        // 1. Users Statistics
-        const [
-            totalUsers,
-            totalAdmins,
-            totalAssistants,
-            totalMembers,
-            todayAttendance
-        ] = await Promise.all([
-            User.countDocuments(),
-            User.countDocuments({ role: "admin" }),
-            User.countDocuments({ role: "assistant" }),
-            User.countDocuments({ role: "user" }),
-
-            Attendance.distinct("userId", {
-                date: {
-                    $gte: startOfDay,
-                    $lte: endOfDay
-                }
-            })
-        ]);
-
-        // 2. Attendance by Phase
-        const phases = await User.distinct("phase");
-
-        const phaseStats = await Promise.all(
-            phases.map(async (phase) => {
-
-                const total = await User.countDocuments({ phase });
-
-                const attendedUsers = await Attendance.distinct("userId", {
-                    phase,
-                    date: {
-                        $gte: startOfDay,
-                        $lte: endOfDay
-                    }
-                });
-
-                const attendance = attendedUsers.length;
-                const absence = total - attendance;
-
-                return {
-                    phase,
-                    total,
-                    attendance,
-                    absence,
-                    attendancePercentage:
-                        total > 0
-                            ? ((attendance / total) * 100).toFixed(1)
-                            : 0
-                };
-            })
-        );
-
-        // 3. Overall Attendance
-        const totalMembersCount = totalMembers;
-
-        const todayAttendanceCount = todayAttendance.length;
-
-        const todayAbsence =
-            totalMembersCount - todayAttendanceCount;
-
-        const attendancePercentage =
-            totalMembersCount > 0
-                ? ((todayAttendanceCount / totalMembersCount) * 100).toFixed(1)
-                : 0;
-
-        return res.status(200).json({
-            data: {
-                users: {
-                    totalUsers,
-                    totalAdmins,
-                    totalAssistants,
-                    totalMembers
-                },
-
-                attendance: {
-                    todayAttendance: todayAttendanceCount,
-                    todayAbsence,
-                    attendancePercentage
-                },
-
-                phases: phaseStats
+        const countAttendanceToday = await Attendance.countDocuments({
+            date: {
+                $gte: startOfDay,
+                $lte: endOfDay
+            }
+        });
+        const attendanceToday = await Attendance.find({
+            date: {
+                $gte: startOfDay,
+                $lte: endOfDay
             }
         });
 
+        return res.status(200).json({
+            data: {
+                countAttendanceToday,
+                attendanceToday,
+            }
+        });
     } catch (error) {
+        console.error("Get today's attendance error:", error);
         return res.status(500).json({
             message: error.message || "Internal server error"
         });
