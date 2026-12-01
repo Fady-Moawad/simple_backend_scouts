@@ -61,7 +61,7 @@ const assistantToken = (req, res, next) => {
 
 app.get('/', (req, res) => {
     res.status(200).json({
-        health: 'live update'
+        health: 'live and healthy',
     });
 });
 
