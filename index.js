@@ -78,8 +78,10 @@ app.post('/app/qr/:id', async (req, res) => {
                 message: "User not found",
             });
         }
+        console.log(user._id);
+        
         // الرابط اللي الـ QR هيحتويه
-        const url = `https://al-ra3i-scouts.bonto.run/attendance.html?id=${user._id}`;
+        const url = `https://al-ra3i-scouts.vercel.app/Pages/attendance.html?id=${user._id}`;
         // إنشاء QR Code
         const qrCode = await QRCode.toDataURL(url);
         return res.status(200).json({
